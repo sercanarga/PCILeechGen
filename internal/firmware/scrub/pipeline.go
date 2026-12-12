@@ -45,6 +45,7 @@ func defaultPipeline() []ScrubPass {
 		&applyVendorQuirksPass{},
 		&pruneStdCapsPass{},
 		&zeroVendorPass{},
+		&relocateExtCapsPass{}, // last ext space write, ctx.ExtCaps offsets are stale after it
 		&validateCapChainPass{},
 	}
 }
