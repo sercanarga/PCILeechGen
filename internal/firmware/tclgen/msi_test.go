@@ -1,11 +1,13 @@
 package tclgen
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/sercanarga/pcileechgen/internal/board"
 	"github.com/sercanarga/pcileechgen/internal/donor"
+	"github.com/sercanarga/pcileechgen/internal/firmware/svgen"
 	"github.com/sercanarga/pcileechgen/internal/pci"
 )
 
@@ -166,10 +168,64 @@ func TestGenerateProjectTCL_MSIXConfig(t *testing.T) {
 		"BAR_1:0",
 		"MSIx_PBA_BIR",
 		"00002000",
-		"129vec",
+		"130vec",
 	} {
 		if !strings.Contains(tcl, want) {
 			t.Errorf("TCL output missing %q", want)
+		}
+	}
+}
+
+var tableSizeRE = regexp.MustCompile(`CONFIG\.MSIx_Table_Size\s+(\S+)`)
+
+// pcie_7x takes MSIx_Table_Size as the vector count in hex and encodes N-1
+// in Message Control itself (the board .xci files map a user value of 1 to
+// c_msix_table_size 000), so the generator must pass the donor's count as is.
+func TestGenerateProjectTCL_MSIXTableSizeIsVectorCount(t *testing.T) {
+	b := &board.Board{
+		Name:      "TestBoard",
+		FPGAPart:  "xc7a35tfgg484-2",
+		PCIeLanes: 1,
+		TopModule: "test_top",
+		BRAMSize:  16384,
+	}
+	for _, tc := range []struct {
+		vectors int
+		want    string
+	}{
+		{1, "001"},
+		{16, "010"},
+		{130, "082"},
+		{2048, "800"},
+	} {
+		cs := pci.NewConfigSpace()
+		cs.Size = pci.ConfigSpaceSize
+		cs.WriteU16(0x00, 0x144D)
+		cs.WriteU16(0x02, 0xA808)
+		ctx := &donor.DeviceContext{
+			Device:      pci.PCIDevice{VendorID: 0x144D, DeviceID: 0xA808, ClassCode: 0x010802},
+			ConfigSpace: cs,
+			BARs:        []pci.BAR{{Index: 0, Size: 65536, Type: pci.BARTypeMem32}},
+			MSIXData: &donor.MSIXData{
+				TableSize: tc.vectors, TableBIR: 0, TableOffset: 0x2000,
+				PBABIR: 0, PBAOffset: 0xA000,
+			},
+		}
+		cfg := &svgen.SVGeneratorConfig{MSIXConfig: &svgen.MSIXConfig{
+			NumVectors: tc.vectors, TableBIR: 0, TableOffset: 0x2000,
+			PBABIR: 0, PBAOffset: 0xA000,
+		}}
+		for path, tcl := range map[string]string{
+			"context": GenerateProjectTCL(ctx, b, "/tmp/lib", false),
+			"config":  GenerateProjectTCLWithConfig(ctx, b, "/tmp/lib", false, cfg),
+		} {
+			m := tableSizeRE.FindStringSubmatch(tcl)
+			if m == nil {
+				t.Fatalf("%s path, %d vectors: MSIx_Table_Size missing from TCL", path, tc.vectors)
+			}
+			if m[1] != tc.want {
+				t.Errorf("%s path, %d vectors: MSIx_Table_Size = %s, want %s", path, tc.vectors, m[1], tc.want)
+			}
 		}
 	}
 }
