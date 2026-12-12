@@ -190,14 +190,15 @@ func generateProjectTCL(ctx *donor.DeviceContext, b *board.Board, libDir string,
 	}
 	if cfg != nil && cfg.MSIXConfig != nil {
 		data.MSIXEnabled = true
-		data.MSIXTableSize = cfg.MSIXConfig.NumVectors - 1
+		// pcie_7x takes the vector count and encodes N-1 itself.
+		data.MSIXTableSize = cfg.MSIXConfig.NumVectors
 		data.MSIXTableBIR = barBIRToTCL(cfg.MSIXConfig.TableBIR, configBARIs64(cfg, cfg.MSIXConfig.TableBIR))
 		data.MSIXTableOffset = fmt.Sprintf("%08X", cfg.MSIXConfig.TableOffset)
 		data.MSIXPBABIR = barBIRToTCL(cfg.MSIXConfig.PBABIR, configBARIs64(cfg, cfg.MSIXConfig.PBABIR))
 		data.MSIXPBAOffset = fmt.Sprintf("%08X", cfg.MSIXConfig.PBAOffset)
 	} else if ctx.MSIXData != nil && ctx.MSIXData.TableSize > 0 {
 		data.MSIXEnabled = true
-		data.MSIXTableSize = ctx.MSIXData.TableSize - 1
+		data.MSIXTableSize = ctx.MSIXData.TableSize
 		data.MSIXTableBIR = barBIRToTCL(ctx.MSIXData.TableBIR, bar0.Is64bit && ctx.MSIXData.TableBIR == 0)
 		data.MSIXTableOffset = fmt.Sprintf("%08X", ctx.MSIXData.TableOffset)
 		data.MSIXPBABIR = barBIRToTCL(ctx.MSIXData.PBABIR, bar0.Is64bit && ctx.MSIXData.PBABIR == 0)
