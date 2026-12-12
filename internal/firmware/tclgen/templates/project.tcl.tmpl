@@ -182,10 +182,13 @@ if { $pcie_ip != "" } {
     CONFIG.MSIx_PBA_Offset          {{.MSIXPBAOffset}} \
   ] $pcie_ip
 {{end}}
+  # with DSN on, the hard AER lands at 0x10C with next=0x10C (a self-loop over the shadow ext chain),
+  # so the donor AER is served from the shadow instead. without DSN the IP puts AER at 0x100, next=0
   set_property -dict [list \
-    CONFIG.AER_Enabled              {true} \
+{{if .DSNEnabled}}    CONFIG.AER_Enabled              {false} \
+{{else}}    CONFIG.AER_Enabled              {true} \
     CONFIG.AER_Completion_Timeout   {true} \
-    CONFIG.Max_Payload_Size         {128_bytes} \
+{{end}}    CONFIG.Max_Payload_Size         {128_bytes} \
     CONFIG.Extended_Tag_Field       {false} \
     CONFIG.Extended_Tag_Default     {false} \
   ] $pcie_ip

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -286,6 +287,46 @@ func TestGenerateProjectTCL_ValidatesCode10Parameters(t *testing.T) {
 	for _, c := range checks {
 		if !strings.Contains(tcl, c.param) || !strings.Contains(tcl, c.want) {
 			t.Errorf("TCL missing %s = %s", c.param, c.want)
+		}
+	}
+}
+
+// pcie_7x computes AER_BASE_PTR = 0x100+12 and AER next = EXT_PCI_CFG_Space_Addr*4 = 0x10C
+// when DSN is on, so a hard AER would point at itself. it has to stay off with a DSN donor.
+func TestGenerateProjectTCL_HardAERFollowsDSN(t *testing.T) {
+	b := &board.Board{Name: "TestBoard", FPGAPart: "xc7a35tfgg484-2", PCIeLanes: 1, TopModule: "test_top"}
+	aerRE := regexp.MustCompile(`CONFIG\.AER_Enabled\s+\{(\w+)\}`)
+
+	for _, tc := range []struct {
+		name    string
+		extCaps []pci.ExtCapability
+		wantAER string
+	}{
+		{"no DSN", nil, "true"},
+		{"DSN", []pci.ExtCapability{{
+			ID: pci.ExtCapIDDeviceSerialNumber, Version: 1, Offset: 0x100,
+			Data: []byte{0x03, 0x00, 0x01, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88},
+		}}, "false"},
+	} {
+		cs := pci.NewConfigSpace()
+		cs.Size = pci.ConfigSpaceSize
+		cs.WriteU16(0x00, 0x8086)
+		cs.WriteU16(0x02, 0x1533)
+		ctx := &donor.DeviceContext{
+			Device:          pci.PCIDevice{VendorID: 0x8086, DeviceID: 0x1533, ClassCode: 0x020000},
+			ConfigSpace:     cs,
+			ExtCapabilities: tc.extCaps,
+		}
+		tcl := GenerateProjectTCL(ctx, b, "/tmp/lib", false)
+		m := aerRE.FindStringSubmatch(tcl)
+		if m == nil {
+			t.Fatalf("%s: AER_Enabled missing from TCL", tc.name)
+		}
+		if m[1] != tc.wantAER {
+			t.Errorf("%s: AER_Enabled = %s, want %s", tc.name, m[1], tc.wantAER)
+		}
+		if tc.wantAER == "false" && strings.Contains(tcl, "AER_Completion_Timeout") {
+			t.Errorf("%s: AER_Completion_Timeout set with the hard AER off", tc.name)
 		}
 	}
 }

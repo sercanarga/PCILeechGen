@@ -10,8 +10,8 @@ import (
 
 func TestDefaultPipeline_HasAllPasses(t *testing.T) {
 	pipeline := defaultPipeline()
-	if len(pipeline) != 19 {
-		t.Errorf("expected 18 passes, got %d", len(pipeline))
+	if len(pipeline) != 20 {
+		t.Errorf("expected 20 passes, got %d", len(pipeline))
 	}
 
 	names := make(map[string]bool)
